@@ -507,3 +507,14 @@ GPIO/Cube пользователя сохранены. Следующий шаг
   BENCH NOT RUN; прошивка не заливалась.
 - Фактический запас кучи проверять на плате (`xPortGetFreeHeapSize()`);
   статический расчёт — верхняя оценка.
+
+## 13.11.2026 — CAN-транспорт: bus-off и учёт RX overrun
+
+Перенос эталонной реализации LLD (`DDS-240_ECOSYSTEM_STANDARD` §2.6):
+
+- `app_config.h`: `FLAG_CAN_BUSOFF 0x04`.
+- `task_can_handler.c`: `CAN_RecoverFromBusOff()` — пауза 100 мс, лимит 3 рестарта за 10 с, `HAL_CAN_Stop` → восстановление bank0/bank1 → `HAL_CAN_Start` → повторная активация notifications; очереди сохраняются. Флаг bus-off обрабатывается до RX/TX.
+- `stm32f1xx_it.c`: `HAL_CAN_ErrorCallback` сигналит задачу по `HAL_CAN_ERROR_BOF`, учитывает `HAL_CAN_ERROR_RX_FOV0` в `rx_queue_overflow` и сбрасывает `hcan->ErrorCode` (HAL очищает его только в Init/Start, иначе биты ошибок защёлкиваются и повторяются на каждом следующем прерывании).
+- В этом же проходе: единая сигнатура `CAN_ConfigureFilterBank(bank, destination, msg_type)`.
+
+Debug-сборка PASS: text 50596 / data 72 / bss 17192, 0 предупреждений. BENCH NOT RUN (инъекция bus-off, overrun-флуд).

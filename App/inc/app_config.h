@@ -18,6 +18,7 @@
 
 #define FLAG_CAN_RX                 0x01
 #define FLAG_CAN_TX                 0x02
+#define FLAG_CAN_BUSOFF 0x04
 
 typedef struct {
     CAN_RxHeaderTypeDef header;

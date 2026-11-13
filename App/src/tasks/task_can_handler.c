@@ -24,13 +24,17 @@
 
 // --- Счётчики CAN diagnostics ---
 static volatile CanDiagnostics_t g_can_diag;
+	// --- Восстановление после bus-off (DDS-240 §2.6) ---
+	static uint32_t s_busoff_window_tick;
+	static uint8_t s_busoff_restarts;
+
 
 // --- Фильтрация COMMAND по destination и IDE ---
 // Как в HC: source, RTR и priority аппаратной маской не проверяются.
 #define CAN_FILTER_MSGTYPE_DST_MASK (0x03FFUL << 19)
 #define CAN_FILTER_IDE              (1UL << 2)
 
-static void CAN_ConfigureFilterBank(uint8_t bank, uint8_t destination) {
+static void CAN_ConfigureFilterBank(uint8_t bank, uint8_t destination, uint8_t msg_type) {
 	CAN_FilterTypeDef filter_config;
 	uint32_t filter_id;
 	uint32_t filter_mask;
@@ -38,7 +42,7 @@ static void CAN_ConfigureFilterBank(uint8_t bank, uint8_t destination) {
 
 	memset(&filter_config, 0, sizeof(filter_config));
 
-	filter_id = CAN_BUILD_ID(0U, CAN_MSG_TYPE_COMMAND, destination, 0U);
+	filter_id = CAN_BUILD_ID(0U, msg_type, destination, 0U);
 
 	filter_reg = (filter_id << 3) | CAN_FILTER_IDE;
 	filter_mask = CAN_FILTER_MSGTYPE_DST_MASK | CAN_FILTER_IDE;
@@ -126,7 +130,7 @@ static void CAN_ParseCommand(const CanRxFrame_t *rx_frame,
 
 // --- Bank 1 следует за текущим NodeID; broadcast bank 0 сохраняется ---
 void CAN_UpdateDirectFilter(uint8_t destination) {
-	CAN_ConfigureFilterBank(1U, destination);
+	CAN_ConfigureFilterBank(1U, destination, CAN_MSG_TYPE_COMMAND);
 }
 
 // --- Согласованный снимок с восстановлением исходного состояния IRQ ---
@@ -175,6 +179,47 @@ void CAN_Diagnostics_RecordCanError(uint32_t hal_error, uint32_t esr) {
 // --- Единая постановка кадра в программную TX-очередь ---
 // Механизм HC: исходный кадр не изменяется, ожидания свободного места нет.
 // При отказе учитываем потерю; физическую передачу выполняет CAN-задача.
+static void CAN_RecoverFromBusOff(void) {
+	const uint32_t now = osKernelGetTickCount();
+
+	if ((now - s_busoff_window_tick) > pdMS_TO_TICKS(10000U)) {
+		s_busoff_window_tick = now;
+		s_busoff_restarts = 0U;
+	}
+
+	// Лимит 3 рестарта за 10 с: далее отказ считается неустранимым.
+	if (++s_busoff_restarts > 3U) {
+		Error_Handler();
+	}
+
+	osDelay(100U);
+	AppWatchdog_Heartbeat(APP_WDG_CLIENT_CAN);
+
+	if (HAL_CAN_Stop(&hcan) != HAL_OK) {
+		Error_Handler();
+	}
+
+	CAN_ConfigureFilterBank(0U, CAN_ADDR_BROADCAST, CAN_MSG_TYPE_COMMAND);
+	CAN_ConfigureFilterBank(1U, (uint8_t) AppConfig_GetPerformerID(),
+			CAN_MSG_TYPE_COMMAND);
+
+	if (HAL_CAN_Start(&hcan) != HAL_OK) {
+		Error_Handler();
+	}
+
+	if (HAL_CAN_ActivateNotification(&hcan,
+	CAN_IT_RX_FIFO0_MSG_PENDING |
+	CAN_IT_RX_FIFO0_FULL |
+	CAN_IT_RX_FIFO0_OVERRUN |
+	CAN_IT_ERROR_WARNING |
+	CAN_IT_ERROR_PASSIVE |
+	CAN_IT_BUSOFF |
+	CAN_IT_LAST_ERROR_CODE |
+	CAN_IT_ERROR) != HAL_OK) {
+		Error_Handler();
+	}
+}
+
 static void CAN_QueueTxFrame(const CanTxFrame_t *tx_frame) {
 	if (tx_frame == NULL) {
 		return;
@@ -391,8 +436,8 @@ void app_start_task_can_handler(void *argument) {
 
 	// --- Два банка COMMAND: broadcast и текущий RAM NodeID ---
 	// Настройка выполняется до HAL_CAN_Start, как в HC.
-	CAN_ConfigureFilterBank(0U, CAN_ADDR_BROADCAST);
-	CAN_ConfigureFilterBank(1U, (uint8_t) AppConfig_GetPerformerID());
+	CAN_ConfigureFilterBank(0U, CAN_ADDR_BROADCAST, CAN_MSG_TYPE_COMMAND);
+	CAN_ConfigureFilterBank(1U, (uint8_t) AppConfig_GetPerformerID(), CAN_MSG_TYPE_COMMAND);
 
 	// --- Запуск CAN и активация прерываний ---
 	if (HAL_CAN_Start(&hcan) != HAL_OK) {
@@ -422,7 +467,7 @@ void app_start_task_can_handler(void *argument) {
 
 		// --- Ожидание события или штатное idle-пробуждение ---
 		flags = osThreadFlagsWait(
-		FLAG_CAN_RX | FLAG_CAN_TX,
+		FLAG_CAN_RX | FLAG_CAN_TX | FLAG_CAN_BUSOFF,
 		osFlagsWaitAny, idle_wait_ticks);
 
 		// Отсутствие трафика допустимо: задача исполняется.
@@ -441,6 +486,10 @@ void app_start_task_can_handler(void *argument) {
 		AppWatchdog_Heartbeat(APP_WDG_CLIENT_CAN);
 
 		// --- RX: проверка, распаковка, передача Dispatcher ---
+		if ((flags & FLAG_CAN_BUSOFF) != 0U) {
+			CAN_RecoverFromBusOff();
+		}
+
 		if ((flags & FLAG_CAN_RX) != 0U) {
 			while (osMessageQueueGet(can_rx_queueHandle, &rx_frame, NULL, 0U)
 					== osOK) {
