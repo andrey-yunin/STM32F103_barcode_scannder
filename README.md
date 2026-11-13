@@ -530,3 +530,7 @@ Debug-сборка PASS: text 50596 / data 72 / bss 17192, 0 предупреж�
 - Приоритет супервизора уже был `osPriorityRealtime` (48), выше CAN (40).
 
 Debug-сборка PASS: text 50548 / data 72 / bss 17192, 0 предупреждений. BENCH NOT RUN (потеря прогресса клиента watchdog).
+
+## 13.11.2026 — Захват причины сброса (LU-04.4, объём A)
+
+`RCC->CSR` снимается на старте в `volatile uint32_t g_app_reset_csr` (USER CODE PV), sticky-флаги сброса очищаются до `HAL_Init()` — тот же паттерн, что в Heater/Cooler. Значение доступно только отладчику; выдача по CAN — бэклог. Сборка PASS: text 50580 / data 72 / bss 17200, 0 предупреждений.
