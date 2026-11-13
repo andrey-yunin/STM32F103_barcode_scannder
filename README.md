@@ -518,3 +518,15 @@ GPIO/Cube пользователя сохранены. Следующий шаг
 - В этом же проходе: единая сигнатура `CAN_ConfigureFilterBank(bank, destination, msg_type)`.
 
 Debug-сборка PASS: text 50596 / data 72 / bss 17192, 0 предупреждений. BENCH NOT RUN (инъекция bus-off, overrun-флуд).
+
+## 2026-11-13 — Watchdog приведён к общему профилю (WD-01)
+
+- `task_watchdog.h`: период супервизора оставлен **1000 мс**, удалён `APP_WATCHDOG_MAX_MISSED_CHECKS`
+  (был допуск 1); idle timeout 500 мс без изменений.
+- `task_watchdog.c`: `AppWatchdog_AllClientsHealthy(previous, missed)` заменена на
+  `AppWatchdog_AllClientsProgressed(previous)` — каждый клиент обязан продвинуться в каждом
+  периоде; массив `missed[]` удалён; при потере прогресса вызывается `Error_Handler()`
+  (терминальный путь).
+- Приоритет супервизора уже был `osPriorityRealtime` (48), выше CAN (40).
+
+Debug-сборка PASS: text 50548 / data 72 / bss 17192, 0 предупреждений. BENCH NOT RUN (потеря прогресса клиента watchdog).
