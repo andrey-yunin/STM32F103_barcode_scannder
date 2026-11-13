@@ -12,7 +12,7 @@
 #define CAN_DATA_MAX_LEN            8
 
 #define CAN_RX_QUEUE_LEN            16
-#define CAN_TX_QUEUE_LEN            16
+#define CAN_TX_QUEUE_LEN            32  // F007: 18 DATA + DONE + запас (DDS-240_ECOSYSTEM_STANDARD §1.3)
 #define DISPATCHER_QUEUE_LEN        8
 #define SCAN_QUEUE_LEN              4
 
