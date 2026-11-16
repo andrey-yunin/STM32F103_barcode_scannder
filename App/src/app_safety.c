@@ -36,18 +36,17 @@ void AppSafety_AllOff(void) {
 	HAL_GPIO_WritePin(GPIOB, TRIG_Pin | AIMWAKE_Pin, GPIO_PIN_SET);
 
 	/*
-	 * Сохраняем текущую политику платы:
-	 * CAN-трансивер активен, обе LED выключены.
+	 * CAN-трансивер активен. Индикация намеренно не трогается: это
+	 * диагностический выход, а не нагрузка (стандарт §2.5.1.0).
 	 */
-	HAL_GPIO_WritePin(GPIOA,
-	STBY_Pin | LED_CAN_Pin | LED_WORK_Pin, GPIO_PIN_RESET);
+	HAL_GPIO_WritePin(GPIOA, STBY_Pin, GPIO_PIN_RESET);
 
 	// --- Настройка только выходов; входные сигналы модуля не меняем ---
 	gpio.Mode = GPIO_MODE_OUTPUT_PP;
 	gpio.Pull = GPIO_NOPULL;
 	gpio.Speed = GPIO_SPEED_FREQ_LOW;
 
-	gpio.Pin = STBY_Pin | LED_CAN_Pin | LED_WORK_Pin | CTS_Pin;
+	gpio.Pin = STBY_Pin | CTS_Pin;
 	HAL_GPIO_Init(GPIOA, &gpio);
 
 	gpio.Pin = TRIG_Pin | AIMWAKE_Pin;
