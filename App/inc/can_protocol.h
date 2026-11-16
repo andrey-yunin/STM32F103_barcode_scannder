@@ -42,8 +42,6 @@
 #define CAN_ADDR_SCANNER_BOARD_BASE  0x60
 #define CAN_ADDR_SCANNER_BOARD_LAST  0x6F
 
-#define CAN_DYNAMIC_NODE_ID_MIN     0x02
-#define CAN_DYNAMIC_NODE_ID_MAX     0x7F
 
 // --- Тип устройства для команды INFO ---
 #define CAN_DEVICE_TYPE_SCANNER 0x05

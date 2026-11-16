@@ -29,8 +29,8 @@
 // --- Проверка NodeID внутри адресного семейства Scanner ---
 // Как в HC: проверяем диапазон, но не занятость адреса другой платой.
 static bool Dispatcher_IsValidNodeId(uint8_t node_id) {
-	return (node_id >= CAN_ADDR_SCANNER_BOARD_BASE)
-			&& (node_id <= CAN_ADDR_SCANNER_BOARD_LAST);
+	return (node_id >= CAN_NODE_ID_MIN)
+			&& (node_id <= CAN_NODE_ID_MAX);
 }
 
 // --- Чтение сервисного ключа по механизму HC ---

@@ -7,7 +7,13 @@
 #define FW_REV_MINOR                0x00
 #define FW_REV_PATCH                0x00
 
+// --- Идентификация на шине CAN ---
+// NodeID по умолчанию — младший адрес семейства (dds240_global_config.h).
 #define CAN_NODE_ID                 0x60
+// Семейство Scanner на шине: 0x60..0x6F (CAN_ADDR_*_BOARD_BASE/LAST в dds240_global_config.h).
+#define CAN_NODE_ID_MIN             0x60
+#define CAN_NODE_ID_MAX             0x6F
+
 #define CAN_DEVICE_TYPE_SCANNER     0x05
 #define CAN_DATA_MAX_LEN            8
 
